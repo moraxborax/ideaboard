@@ -11,7 +11,7 @@ dependencies = [
     "alembic>=1.14.0",
     "pgvector>=0.3.6",
     "sentence-transformers>=3.3.0",
-    "torch>=2.5.0",
+    "torch>=2.5.0,<2.7.0",
     "transformers>=4.51.0",
     "scikit-learn>=1.5.0",
     "networkx>=3.4.0",
@@ -35,3 +35,13 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[[tool.uv.index]]
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cu124", marker = "sys_platform == 'linux'" },
+]
