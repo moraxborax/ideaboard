@@ -506,7 +506,6 @@ function WhiteboardCanvas() {
             fitViewOptions={{ padding: 0.3 }}
             minZoom={0.2}
             maxZoom={2.2}
-            proOptions={{ hideAttribution: true }}
           >
             <Background
               variant={BackgroundVariant.Dots}
