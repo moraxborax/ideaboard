@@ -1,0 +1,37 @@
+[project]
+name = "ideaboard-backend"
+version = "0.1.0"
+description = "Ideaboard backend with FastAPI, local Qwen3 embeddings, pgvector, and Goldilocks constellation clustering"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "asyncpg>=0.30.0",
+    "alembic>=1.14.0",
+    "pgvector>=0.3.6",
+    "sentence-transformers>=3.3.0",
+    "torch>=2.5.0",
+    "transformers>=4.51.0",
+    "scikit-learn>=1.5.0",
+    "networkx>=3.4.0",
+    "numpy>=1.26.0",
+    "argon2-cffi>=23.1.0",
+    "pyjwt>=2.10.0",
+    "aiosmtplib>=3.0.2",
+    "pydantic-settings>=2.6.0",
+    "pydantic[email]>=2.10.0",
+    "httpx>=0.28.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
+testpaths = ["tests"]
