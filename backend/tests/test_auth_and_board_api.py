@@ -1,5 +1,6 @@
+import math
 import os
-import re
+from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
 import httpx
@@ -7,33 +8,15 @@ import pytest
 
 os.environ["IDEABOARD_SKIP_MODEL_LOAD"] = "1"
 
+from app.auth import router as auth_router_mod  # noqa: E402
+from app.config import get_settings  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services.embeddings import embedding_service  # noqa: E402
 
 
-async def _fetch_latest_otp_from_mailpit(email: str) -> str:
-    async with httpx.AsyncClient() as client:
-        res = await client.get("http://localhost:8025/api/v1/messages")
-        res.raise_for_status()
-        messages = res.json().get("messages", [])
-        for msg in messages:
-            to_addrs = [r.get("Address", "").lower() for r in msg.get("To", [])]
-            if email.lower() in to_addrs:
-                detail = await client.get(f"http://localhost:8025/api/v1/message/{msg['ID']}")
-                detail.raise_for_status()
-                text = detail.json().get("Text", "")
-                match = re.search(r"\b(\d{6})\b", text)
-                if match:
-                    return match.group(1)
-    raise AssertionError(f"No OTP found in Mailpit for {email}")
-
-
 @pytest.mark.asyncio
-async def test_auth_lifecycle_and_goldilocks_board(monkeypatch):
-    # Deterministic 1024-dim unit vectors so we test real pgvector + clustering without loading 8GB weights
+async def test_github_oauth_lifecycle_and_goldilocks_board(monkeypatch):
     def _vec(angle_deg: float) -> list[float]:
-        import math
-
         v = [0.0] * 1024
         v[0] = math.cos(math.radians(angle_deg))
         v[1] = math.sin(math.radians(angle_deg))
@@ -48,57 +31,85 @@ async def test_auth_lifecycle_and_goldilocks_board(monkeypatch):
 
     monkeypatch.setattr(embedding_service, "embed_thought", fake_embed_thought)
 
+    settings = get_settings()
+    monkeypatch.setattr(settings, "github_client_id", "test-client-id")
+    monkeypatch.setattr(settings, "github_client_secret", "test-client-secret")
+
     suffix = uuid4().hex[:8]
-    email_a = f"alice-{suffix}@example.com"
-    email_b = f"bob-{suffix}@example.com"
-    pw1 = "SuperSecret123!"
-    pw2 = "NewerSecret456!"
+    gh_id_a = 900_000_000 + int.from_bytes(os.urandom(3), "big")
+    gh_id_b = gh_id_a + 1
+
+    async def fake_exchange(code: str, _redirect_uri: str, _settings):
+        if code == "code-alice":
+            return (
+                {
+                    "id": gh_id_a,
+                    "login": f"alice-{suffix}",
+                    "name": "Alice",
+                    "avatar_url": "https://avatars.githubusercontent.com/u/1?v=4",
+                    "email": None,
+                },
+                f"alice-{suffix}@example.com",
+            )
+        if code == "code-bob":
+            return (
+                {
+                    "id": gh_id_b,
+                    "login": f"bob-{suffix}",
+                    "name": "Bob",
+                    "avatar_url": "https://avatars.githubusercontent.com/u/2?v=4",
+                    "email": f"bob-{suffix}@example.com",
+                },
+                f"bob-{suffix}@example.com",
+            )
+        raise ValueError("Unknown test code")
+
+    monkeypatch.setattr(auth_router_mod, "_exchange_github_code", fake_exchange)
 
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client_a, \
             httpx.AsyncClient(transport=transport, base_url="http://test") as client_b:
 
-        # 1. Signup -> OTP verify -> /me
-        r = await client_a.post(
-            "/api/auth/signup",
-            json={"email": email_a, "display_name": "Alice", "password": pw1},
+        # 1. Start GitHub login -> 302 to github.com + state cookie
+        r_login = await client_a.get("/api/auth/github/login", follow_redirects=False)
+        assert r_login.status_code == 302
+        location = r_login.headers["location"]
+        assert location.startswith("https://github.com/login/oauth/authorize?")
+        state_a = parse_qs(urlparse(location).query)["state"][0]
+
+        # 2. Invalid state -> redirects back to /login?error=invalid_state and clears state cookie
+        r_bad = await client_a.get(
+            "/api/auth/github/callback?code=code-alice&state=wrong-state",
+            follow_redirects=False,
         )
-        assert r.status_code == 201
-        otp_a = await _fetch_latest_otp_from_mailpit(email_a)
+        assert r_bad.status_code == 302
+        assert "error=invalid_state" in r_bad.headers["location"]
 
-        r = await client_a.post("/api/auth/verify-otp", json={"email": email_a, "code": otp_a})
-        assert r.status_code == 200
-        assert r.json()["is_verified"] is True
-
-        r = await client_a.get("/api/auth/me")
-        assert r.status_code == 200
-        assert r.json()["email"] == email_a
-
-        # 2. Forgot password -> Reset password -> Login with new password
-        r = await client_a.post("/api/auth/forgot-password", json={"email": email_a})
-        assert r.status_code == 200
-        reset_otp = await _fetch_latest_otp_from_mailpit(email_a)
-
-        r = await client_a.post(
-            "/api/auth/reset-password",
-            json={"email": email_a, "code": reset_otp, "new_password": pw2},
+        # 3. Fresh login + valid callback for Alice -> sets session cookie & redirects to /board
+        r_login_a2 = await client_a.get("/api/auth/github/login", follow_redirects=False)
+        state_a = parse_qs(urlparse(r_login_a2.headers["location"]).query)["state"][0]
+        r_cb_a = await client_a.get(
+            f"/api/auth/github/callback?code=code-alice&state={state_a}",
+            follow_redirects=False,
         )
-        assert r.status_code == 200
+        assert r_cb_a.status_code == 302
+        assert r_cb_a.headers["location"].endswith("/board")
 
-        r = await client_a.post("/api/auth/login", json={"email": email_a, "password": pw2})
-        assert r.status_code == 200
+        r_me = await client_a.get("/api/auth/me")
+        assert r_me.status_code == 200
+        assert r_me.json()["github_login"] == f"alice-{suffix}"
+        assert r_me.json()["email"] == f"alice-{suffix}@example.com"
 
-        # 3. Second user signs up and verifies
-        r = await client_b.post(
-            "/api/auth/signup",
-            json={"email": email_b, "display_name": "Bob", "password": pw1},
+        # 4. Login Bob via GitHub OAuth
+        r_login_b = await client_b.get("/api/auth/github/login", follow_redirects=False)
+        state_b = parse_qs(urlparse(r_login_b.headers["location"]).query)["state"][0]
+        r_cb_b = await client_b.get(
+            f"/api/auth/github/callback?code=code-bob&state={state_b}",
+            follow_redirects=False,
         )
-        assert r.status_code == 201
-        otp_b = await _fetch_latest_otp_from_mailpit(email_b)
-        r = await client_b.post("/api/auth/verify-otp", json={"email": email_b, "code": otp_b})
-        assert r.status_code == 200
+        assert r_cb_b.status_code == 302
 
-        # 4. Both users post Goldilocks-related thoughts
+        # 5. Both users post Goldilocks-related thoughts
         r1 = await client_a.post(
             "/api/thoughts",
             json={"title": "Alpha distributed cache", "description": "Exploring CRDTs for offline notes"},
@@ -119,6 +130,6 @@ async def test_auth_lifecycle_and_goldilocks_board(monkeypatch):
         assert t1["constellation_id"] is not None
         assert t1["constellation_id"] == t2["constellation_id"]
 
-        # 5. Cleanup created thoughts so DB returns to clean state
-        assert (await client_a.delete(f"/api/thoughts/{t1_id}")).status_code == 204
-        assert (await client_b.delete(f"/api/thoughts/{t2_id}")).status_code == 204
+        # 6. Logout clears session
+        assert (await client_a.post("/api/auth/logout")).status_code == 200
+        assert (await client_a.get("/api/auth/me")).status_code == 401

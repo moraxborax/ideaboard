@@ -464,9 +464,20 @@ function WhiteboardCanvas() {
           <div className="hidden h-5 w-px bg-slate-800 sm:block" />
 
           {user && (
-            <span className="hidden text-xs text-slate-400 lg:inline">
-              {user.display_name}
-            </span>
+            <div className="hidden items-center gap-2 lg:flex">
+              {user.avatar_url ? (
+                <img
+                  src={user.avatar_url}
+                  alt={user.display_name}
+                  className="h-6 w-6 rounded-full border border-slate-700 object-cover"
+                />
+              ) : (
+                <span className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-[11px] font-semibold text-slate-200">
+                  {user.display_name.slice(0, 1).toUpperCase()}
+                </span>
+              )}
+              <span className="text-xs text-slate-300">@{user.github_login}</span>
+            </div>
           )}
 
           <button

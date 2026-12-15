@@ -1,8 +1,9 @@
 export interface User {
   id: string;
-  email: string;
+  github_login: string;
   display_name: string;
-  is_verified: boolean;
+  email: string | null;
+  avatar_url: string | null;
 }
 
 export interface Thought {
@@ -94,48 +95,12 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const authApi = {
-  signup: (payload: { email: string; display_name: string; password: string }) =>
-    apiFetch<{ message: string; email: string }>("/api/auth/signup", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-
-  verifyOtp: (payload: { email: string; code: string }) =>
-    apiFetch<User>("/api/auth/verify-otp", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-
-  resendOtp: (payload: { email: string }) =>
-    apiFetch<{ message: string }>("/api/auth/resend-otp", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-
-  login: (payload: { email: string; password: string }) =>
-    apiFetch<User>("/api/auth/login", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-
   logout: () =>
     apiFetch<{ message: string }>("/api/auth/logout", {
       method: "POST",
     }),
 
   me: () => apiFetch<User>("/api/auth/me"),
-
-  forgotPassword: (payload: { email: string }) =>
-    apiFetch<{ message: string }>("/api/auth/forgot-password", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-
-  resetPassword: (payload: { email: string; code: string; new_password: string }) =>
-    apiFetch<{ message: string }>("/api/auth/reset-password", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
 };
 
 export const boardApi = {

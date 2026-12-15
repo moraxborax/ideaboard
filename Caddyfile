@@ -1,3 +1,7 @@
+{
+	default_sni {$CADDY_HOST:127.0.0.1}
+}
+
 https://{$CADDY_HOST:127.0.0.1}, https://localhost {
 	tls internal
 	reverse_proxy host.docker.internal:3000

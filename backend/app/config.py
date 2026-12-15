@@ -20,13 +20,11 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 10080
     cookie_name: str = "ideaboard_session"
     cookie_secure: bool = False
+    oauth_state_cookie_name: str = "ideaboard_oauth_state"
 
-    smtp_host: str = "localhost"
-    smtp_port: int = 1025
-    smtp_user: str = ""
-    smtp_password: str = ""
-    smtp_from: str = "noreply@ideaboard.local"
-    smtp_use_tls: bool = False
+    github_client_id: str = ""
+    github_client_secret: str = ""
+    github_redirect_uri: str = ""
 
     embedding_model: str = "Qwen/Qwen3-Embedding-4B"
     embedding_dim: int = 1024

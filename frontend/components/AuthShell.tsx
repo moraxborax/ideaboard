@@ -11,8 +11,6 @@ interface AuthShellProps {
 }
 
 export function AuthShell({ title, subtitle, children, footer }: AuthShellProps) {
-  const isDev = process.env.NODE_ENV === "development";
-
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#070b14] px-4 py-12">
       {/* Subtle coordinate dot backdrop */}
@@ -49,20 +47,6 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
             </div>
           )}
         </div>
-
-        {isDev && (
-          <p className="mt-5 text-center text-xs text-slate-500">
-            Local dev email inbox:{" "}
-            <a
-              href="http://localhost:8025"
-              target="_blank"
-              rel="noreferrer"
-              className="font-mono text-sky-400 underline underline-offset-4 hover:text-sky-300"
-            >
-              localhost:8025 (Mailpit)
-            </a>
-          </p>
-        )}
       </div>
     </div>
   );
