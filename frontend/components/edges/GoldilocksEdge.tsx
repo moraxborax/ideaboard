@@ -5,6 +5,7 @@ import {
   BaseEdge,
   EdgeLabelRenderer,
   getStraightPath,
+  useInternalNode,
   type Edge,
   type EdgeProps,
 } from "@xyflow/react";
@@ -20,6 +21,8 @@ export type GoldilocksEdgeType = Edge<GoldilocksEdgeData, "goldilocks">;
 
 export function GoldilocksEdge({
   id,
+  source,
+  target,
   sourceX,
   sourceY,
   targetX,
@@ -28,12 +31,31 @@ export function GoldilocksEdge({
   selected,
 }: EdgeProps<GoldilocksEdgeType>) {
   const [hovered, setHovered] = useState(false);
+  const sourceNode = useInternalNode(source);
+  const targetNode = useInternalNode(target);
+
+  const sx =
+    sourceNode?.measured.width != null
+      ? sourceNode.internals.positionAbsolute.x + sourceNode.measured.width / 2
+      : sourceX;
+  const sy =
+    sourceNode?.measured.height != null
+      ? sourceNode.internals.positionAbsolute.y + sourceNode.measured.height / 2
+      : sourceY;
+  const tx =
+    targetNode?.measured.width != null
+      ? targetNode.internals.positionAbsolute.x + targetNode.measured.width / 2
+      : targetX;
+  const ty =
+    targetNode?.measured.height != null
+      ? targetNode.internals.positionAbsolute.y + targetNode.measured.height / 2
+      : targetY;
 
   const [edgePath, labelX, labelY] = getStraightPath({
-    sourceX,
-    sourceY,
-    targetX,
-    targetY,
+    sourceX: sx,
+    sourceY: sy,
+    targetX: tx,
+    targetY: ty,
   });
 
   const isTooClose = data?.band === "too_close";
