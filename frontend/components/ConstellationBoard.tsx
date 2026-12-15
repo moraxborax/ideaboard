@@ -9,8 +9,9 @@ import {
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
+  useEdgesState,
+  useNodesState,
   useReactFlow,
-  type Node,
   type OnNodeDrag,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -54,6 +55,8 @@ const nodeTypes = {
 const edgeTypes = {
   goldilocks: GoldilocksEdge,
 };
+
+type AppNode = ThoughtNodeType | StickyNoteNodeType | ConstellationHaloNodeType;
 
 function WhiteboardCanvas() {
   const router = useRouter();
@@ -134,9 +137,9 @@ function WhiteboardCanvas() {
     [visibleThoughts]
   );
 
-  const nodes = useMemo(() => {
+  const computedNodes = useMemo(() => {
     if (!board) return [];
-    const result: Array<ThoughtNodeType | StickyNoteNodeType | ConstellationHaloNodeType> = [];
+    const result: AppNode[] = [];
 
     // 1. Constellation halos behind cards
     const grouped = new Map<string, Thought[]>();
@@ -243,7 +246,7 @@ function WhiteboardCanvas() {
     visibleThoughts,
   ]);
 
-  const edges = useMemo<GoldilocksEdgeType[]>(() => {
+  const computedEdges = useMemo<GoldilocksEdgeType[]>(() => {
     if (!board) return [];
     const list: GoldilocksEdgeType[] = [];
     const thoughtMap = new Map(board.thoughts.map((t) => [t.id, t]));
@@ -274,6 +277,17 @@ function WhiteboardCanvas() {
     }
     return list;
   }, [board, constellationMap, showEchoEdges, visibleThoughtIds]);
+
+  const [nodes, setNodes, onNodesChange] = useNodesState<AppNode>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<GoldilocksEdgeType>([]);
+
+  useEffect(() => {
+    setNodes(computedNodes);
+  }, [computedNodes, setNodes]);
+
+  useEffect(() => {
+    setEdges(computedEdges);
+  }, [computedEdges, setEdges]);
 
   const selectedThought = useMemo(
     () => board?.thoughts.find((t) => t.id === selectedThoughtId) ?? null,
@@ -313,10 +327,6 @@ function WhiteboardCanvas() {
 
   const handleNodeDragStop: OnNodeDrag = async (_event, node) => {
     if (node.type === "thoughtStar") {
-      await boardApi.updateThought(node.id, {
-        pos_x: node.position.x,
-        pos_y: node.position.y,
-      });
       setBoard((prev) =>
         prev
           ? {
@@ -329,12 +339,12 @@ function WhiteboardCanvas() {
             }
           : prev
       );
-    } else if (node.type === "stickyNote") {
-      const noteId = node.id.replace("note-", "");
-      await boardApi.updateNote(noteId, {
+      await boardApi.updateThought(node.id, {
         pos_x: node.position.x,
         pos_y: node.position.y,
       });
+    } else if (node.type === "stickyNote") {
+      const noteId = node.id.replace("note-", "");
       setBoard((prev) =>
         prev
           ? {
@@ -345,6 +355,10 @@ function WhiteboardCanvas() {
             }
           : prev
       );
+      await boardApi.updateNote(noteId, {
+        pos_x: node.position.x,
+        pos_y: node.position.y,
+      });
     }
   };
 
@@ -504,6 +518,8 @@ function WhiteboardCanvas() {
           <ReactFlow
             nodes={nodes}
             edges={edges}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             onNodeClick={(_e, node) => {
