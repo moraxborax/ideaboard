@@ -4,5 +4,12 @@
 
 https://{$CADDY_HOST:127.0.0.1}, https://localhost {
 	tls internal
-	reverse_proxy host.docker.internal:3000
+
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
 }
